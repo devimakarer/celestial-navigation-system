@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>hw3 - UZAY NAVİGASYON KOMUTA MERKEZİ</title>
+    <style>
+        :root { --hud: #ff8800; --hud-dim: rgba(255, 136, 0, 0.3); --bg: #050505; --panel: rgba(10, 10, 15, 0.95); --cyan: #00e5ff; --alert: #ff3333; --success: #00ff00; }
+        body { margin: 0; overflow: hidden; background: var(--bg); font-family: 'Segoe UI', monospace; color: var(--hud); height: 100vh; display: flex; flex-direction: column; }
+        
+        #spaceBg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
+        #cockpit { position: relative; z-index: 10; display: flex; flex-direction: column; height: 100%; padding: 10px; box-sizing: border-box; }
+        
+        /* BAŞLIK GÜNCELLENDİ */
+        .top-bar { text-align: center; border-bottom: 2px solid var(--hud); padding-bottom: 5px; margin-bottom: 10px; background: var(--panel); text-shadow: 0 0 10px var(--hud); letter-spacing: 3px; font-size: 1.8em; font-weight: bold; color: #fff; text-transform: uppercase; }
+
+        .main-deck { display: flex; flex: 1; gap: 20px; align-items: stretch; justify-content: center; }
+        .side-panel { width: 340px; background: var(--panel); border: 1px solid var(--hud); border-radius: 10px; padding: 15px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 0 20px rgba(255, 136, 0, 0.1); backdrop-filter: blur(5px); }
+
+        .center-view { flex: 1; display: flex; justify-content: center; align-items: center; position: relative; flex-direction: column; }
+        canvas#radarCanvas { background: radial-gradient(circle, #101015 0%, #000 90%); border-radius: 50%; border: 4px solid var(--hud); box-shadow: 0 0 50px var(--hud-dim); cursor: crosshair; }
+        
+        h3 { margin: 0 0 5px 0; border-bottom: 1px solid var(--hud-dim); color: #fff; font-size: 1.1em; letter-spacing: 1px; }
+        input { background: rgba(0,0,0,0.5); border: 1px solid var(--hud); color: #fff; padding: 12px; font-family: monospace; width: 100%; box-sizing: border-box; font-size: 1.1em; font-weight: bold; }
+        
+        button { background: var(--hud); color: #000; border: none; padding: 15px; font-weight: bold; cursor: pointer; text-transform: uppercase; transition: 0.3s; width: 100%; border-radius: 4px; font-size: 1em; }
+        button:hover { background: #fff; box-shadow: 0 0 15px #fff; }
+        .hint-btn { background: rgba(0, 229, 255, 0.15); color: var(--cyan); border: 1px solid var(--cyan); margin-top: auto; }
+        .hint-btn:hover { background: var(--cyan); color: #000; }
+
+        .info-text { font-size: 0.9em; line-height: 1.4; color: #ccc; }
+        .data-row { display: flex; justify-content: space-between; margin-bottom: 3px; border-bottom: 1px dashed #333; padding-bottom: 2px; }
+        .data-label { color: #888; font-size: 0.85em; }
+        .data-value { color: #fff; font-weight: bold; font-family: 'Courier New', monospace; font-size: 0.9em; }
+        .star-row .data-value { color: var(--cyan); }
+
+        /* SCROLL KALDIRILDI, TAM LİSTE GÖRÜNÜMÜ */
+        #liveDataBox { background: rgba(0,0,0,0.4); padding: 10px; border-radius: 5px; border-left: 3px solid var(--hud); margin-bottom: 5px; flex-grow: 1; display: flex; flex-direction: column; justify-content: flex-start; }
+        
+        #secretHintBox { display: none; margin-top: 10px; padding: 10px; background: rgba(0, 40, 50, 0.9); border: 1px solid var(--cyan); border-radius: 5px; color: var(--cyan); font-size: 0.85em; }
+        
+        #missionLog { margin-top: auto; padding: 10px; background: rgba(0,0,0,0.5); border-left: 3px solid var(--cyan); min-height: 50px; font-size: 0.9em; }
+        .reveal-box { display: none; margin-top: 10px; border: 1px solid var(--alert); padding: 10px; background: rgba(50,0,0,0.9); color: #fff; animation: shake 0.5s; }
+        
+        /* BAŞARI PENCERESİ */
+        #successModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 100; justify-content: center; align-items: center; backdrop-filter: blur(5px); }
+        .modal-content { background: rgba(10, 25, 15, 0.95); border: 2px solid var(--success); padding: 40px; text-align: center; border-radius: 15px; box-shadow: 0 0 80px rgba(0, 255, 0, 0.4); animation: popIn 0.5s; max-width: 500px; }
+        .modal-content h2 { color: var(--success); font-size: 2em; margin-top: 0; text-shadow: 0 0 10px var(--success); }
+        .modal-content p { color: #fff; font-size: 1.2em; margin-bottom: 30px; }
+        .modal-btn { background: var(--success); color: #000; font-size: 1.2em; padding: 15px 30px; }
+        .modal-btn:hover { background: #fff; box-shadow: 0 0 20px #fff; }
+
+        @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        @keyframes shake { 0% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } 100% { transform: translateX(0); } }
+    </style>
+</head>
+<body>
+
+<canvas id="spaceBg"></canvas>
+
+<div id="successModal">
+    <div class="modal-content">
+        <h2>🚀 TEBRİKLER KAPTAN!</h2>
+        <p>Görev Başarılı! Konum doğrulandı ve gemi kurtarıldı.</p>
+        <button class="modal-btn" onclick="closeModal()">YENİ BİR GÖREVE NE DERSİN?</button>
+    </div>
+</div>
+
+<div id="cockpit">
+    <div class="top-bar">GEMİN NEREDE??</div>
+
+    <div class="main-deck">
+        
+        <div class="side-panel">
+            <h3>SENSÖR TARAMASI</h3>
+            
+            <div id="liveDataBox">
+                </div>
+            
+            <button class="hint-btn" onclick="toggleHint()">❓ NASIL HESAPLANIR? (İPUCU)</button>
+            
+            <div id="secretHintBox">
+                <strong>NAVİGASYON KURALLARI:</strong>
+                <ul style="padding-left: 15px; margin: 5px 0;">
+                    <li><strong>ENLEM:</strong> Kutup Yıldızı'nın (Polaris) ufuktan yüksekliği, doğrudan enleminize eşittir.</li>
+                    <li style="margin-top:5px;"><strong>BOYLAM:</strong> Yerel saatiniz ile Başlangıç Meridyeni (0°) saati arasındaki farkı bulun.
+                        <br>👉 <em>Her 1 Saat Fark = 15° Boylam</em>
+                        <br>👉 <em>Saat ileriyse (+), geriyse (-)</em>
+                    </li>
+                </ul>
+            </div>
+            
+            <div id="failBox" class="reveal-box"></div>
+        </div>
+
+        <div class="center-view">
+            <canvas id="radarCanvas" width="550" height="550"></canvas>
+            <div style="position: absolute; bottom: 20px; color: var(--hud-dim); font-size: 0.8em;">GÖRÜŞ ALANI: 180° (UFUK DÜZLEMİ)</div>
+        </div>
+
+        <div class="side-panel">
+            <h3>ROTA GİRİŞİ</h3>
+            <p class="info-text">Sensör verilerini analiz ederek koordinatları girin.</p>
+            
+            <label>Tahmini Enlem (φ):</label>
+            <input type="number" id="guessLat" placeholder="-90 ile 90 arası" step="0.1">
+            
+            <label>Tahmini Boylam (λ):</label>
+            <input type="number" id="guessLon" placeholder="-180 ile 180 arası" step="0.1">
+            
+            <button onclick="checkLocation()">HESAPLA VE DOĞRULA</button>
+            <button style="background: #333; color: #ccc; margin-top:5px;" onclick="resetMission()">YENİ GÖREV BAŞLAT</button>
+
+            <div id="missionLog">Sistem Hazır. Bekleniyor...</div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    /* --- UZAY EFEKTİ --- */
+    const bgCanvas = document.getElementById('spaceBg');
+    const bgCtx = bgCanvas.getContext('2d');
+    function resizeBg() { bgCanvas.width = window.innerWidth; bgCanvas.height = window.innerHeight; }
+    window.addEventListener('resize', resizeBg);
+    resizeBg();
+    let stars = Array(150).fill().map(() => ({ x: Math.random() * bgCanvas.width, y: Math.random() * bgCanvas.height, z: Math.random() * 2 }));
+    function animateSpace() {
+        bgCtx.fillStyle = "rgba(0, 0, 0, 0.3)"; bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height); bgCtx.fillStyle = "#fff";
+        stars.forEach(s => { s.x -= s.z * 0.3; if(s.x < 0) { s.x = bgCanvas.width; s.y = Math.random() * bgCanvas.height; } bgCtx.beginPath(); bgCtx.arc(s.x, s.y, s.z * 0.8, 0, Math.PI*2); bgCtx.fill(); });
+        requestAnimationFrame(animateSpace);
+    }
+    animateSpace();
+
+    /* --- OYUN MANTIĞI --- */
+    let realLat, realLon;
+    const navStars = [
+        { name: "Polaris", ra: 37.9, dec: 89.2, color: "#ffffdd" },
+        { name: "Vega", ra: 279.2, dec: 38.7, color: "#aabeff" },
+        { name: "Sirius", ra: 101.2, dec: -16.7, color: "#ffffff" },
+        { name: "Arcturus", ra: 213.9, dec: 19.1, color: "#ffccaa" },
+        { name: "Rigel", ra: 78.6, dec: -8.2, color: "#88ccff" }
+    ];
+
+    function resetMission() {
+        realLat = (Math.random() * 80 + 5).toFixed(1); 
+        realLon = (Math.random() * 360 - 180).toFixed(1);
+        
+        document.getElementById('guessLat').value = "";
+        document.getElementById('guessLon').value = "";
+        document.getElementById('failBox').style.display = "none";
+        document.getElementById('secretHintBox').style.display = "none";
+        document.getElementById('missionLog').innerHTML = "Yeni koordinatlara ışınlandı. Veriler güncellendi.";
+        document.getElementById('missionLog').style.color = "#ccc";
+
+        updateRadar();
+        updateLiveData();
+    }
+
+    function closeModal() {
+        document.getElementById('successModal').style.display = "none";
+        resetMission();
+    }
+
+    function toggleHint() {
+        const box = document.getElementById('secretHintBox');
+        box.style.display = (box.style.display === "none" || box.style.display === "") ? "block" : "none";
+    }
+
+    function updateRadar() {
+        const canvas = document.getElementById('radarCanvas');
+        const ctx = canvas.getContext('2d');
+        const r = canvas.width / 2;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Radar Çizgileri
+        ctx.strokeStyle = "rgba(255, 136, 0, 0.2)"; ctx.lineWidth = 1;
+        for(let i=1; i<=4; i++) { ctx.beginPath(); ctx.arc(r, r, (r/4)*i-10, 0, Math.PI*2); ctx.stroke(); }
+        ctx.beginPath(); ctx.moveTo(r, 10); ctx.lineTo(r, canvas.height-10); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(10, r); ctx.lineTo(canvas.width-10, r); ctx.stroke();
+
+        // --- GEMİ FİGÜRÜ ---
+        ctx.save();
+        ctx.translate(r, r);
+        let glow = ctx.createRadialGradient(0, 25, 5, 0, 35, 20);
+        glow.addColorStop(0, "rgba(0, 229, 255, 1)");
+        glow.addColorStop(1, "rgba(0, 229, 255, 0)");
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 25, 15, 0, Math.PI*2); ctx.fill();
+
+        ctx.fillStyle = "#222"; ctx.strokeStyle = "#00e5ff"; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -25); ctx.lineTo(8, -5); ctx.lineTo(20, 10); ctx.lineTo(8, 10);
+        ctx.lineTo(5, 20); ctx.lineTo(-5, 20); ctx.lineTo(-8, 10); ctx.lineTo(-20, 10);
+        ctx.lineTo(-8, -5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#ff8800"; ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(3, -5); ctx.lineTo(-3, -5); ctx.closePath(); ctx.fill();
+
+        // **GEMİ YAZISI (GÜNCELLENDİ)**
+        ctx.fillStyle = "#00e5ff"; 
+        ctx.font = "bold 12px Segoe UI"; 
+        ctx.textAlign = "center";
+        ctx.fillText("GEMİ", 0, 45); // Sadece GEMİ yazıyor
+
+        ctx.restore();
+
+        // Yönler
+        ctx.fillStyle = "var(--hud)"; ctx.font = "bold 14px Arial"; ctx.textAlign = "start";
+        ctx.fillText("N", r-5, 25); ctx.fillText("E", canvas.width-25, r+5);
+
+        const lst = (12 * 15 + parseFloat(realLon)) % 360; 
+
+        navStars.forEach(star => {
+            const phi = realLat * Math.PI / 180;
+            const delta = star.dec * Math.PI / 180;
+            let ha = (lst - star.ra);
+            const H = ha * Math.PI / 180;
+            const h = Math.asin(Math.sin(phi) * Math.sin(delta) + Math.cos(phi) * Math.cos(delta) * Math.cos(H));
+            const hDeg = h * 180 / Math.PI;
+            const cosA = (Math.sin(delta) - Math.sin(phi) * Math.sin(h)) / (Math.cos(phi) * Math.cos(h));
+            let A = Math.acos(Math.min(1, Math.max(-1, cosA))) * 180 / Math.PI;
+            if (Math.sin(H) > 0) A = 360 - A;
+
+            if (hDeg > 0) {
+                const dist = ((90 - hDeg) / 90) * (r - 40);
+                const angle = (A - 90) * Math.PI / 180;
+                const x = r + dist * Math.cos(angle);
+                const y = r + dist * Math.sin(angle);
+                const glow = ctx.createRadialGradient(x, y, 1, x, y, 10);
+                glow.addColorStop(0, star.color); glow.addColorStop(1, "transparent");
+                ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = "rgba(255,255,255,0.7)"; ctx.font = "12px monospace";
+                ctx.fillText(star.name, x+10, y+4);
+            }
+        });
+    }
+
+    function updateLiveData() {
+        const timeOffsetHours = realLon / 15;
+        let shipHour = 12 + Math.floor(timeOffsetHours);
+        let shipMin = Math.floor((timeOffsetHours % 1) * 60);
+        if (shipMin < 0) { shipMin += 60; shipHour -= 1; }
+        if (shipHour >= 24) shipHour -= 24;
+        if (shipHour < 0) shipHour += 24;
+        const shipTimeStr = `${String(shipHour).padStart(2, '0')}:${String(Math.abs(shipMin)).padStart(2, '0')}`;
+        
+        const lst = (12 * 15 + parseFloat(realLon)) % 360; 
+        
+        // ZAMAN BİLGİLERİ (Sıkıştırılmış Başlıklar)
+        let html = `
+            <div style="border-bottom:1px solid #444; margin-bottom:5px; color:var(--hud); font-size:0.8em; font-weight:bold;">ZAMAN VERİSİ</div>
+            <div class="data-row">
+                <span class="data-label">GMT (0°):</span>
+                <span class="data-value">12:00</span>
+            </div>
+            <div class="data-row">
+                <span class="data-label">GEMİ SAATİ:</span>
+                <span class="data-value" style="color:var(--hud)">${shipTimeStr}</span>
+            </div>
+            <div style="border-bottom:1px solid #444; margin:10px 0 5px 0; color:var(--cyan); font-size:0.8em; font-weight:bold;">YILDIZ YÜKSEKLİKLERİ</div>
+        `;
+
+        // YILDIZ LİSTESİ (Tümü Görünecek Şekilde)
+        navStars.forEach(star => {
+            const phi = realLat * Math.PI / 180;
+            const delta = star.dec * Math.PI / 180;
+            let ha = (lst - star.ra);
+            const H = ha * Math.PI / 180;
+            const h = Math.asin(Math.sin(phi) * Math.sin(delta) + Math.cos(phi) * Math.cos(delta) * Math.cos(H));
+            let hDeg = h * 180 / Math.PI;
+            
+            let valStr = hDeg > 0 ? hDeg.toFixed(1) + "°" : "<span style='color:#555; font-size:0.8em;'>UFUK ALTI</span>";
+            if (star.name === "Polaris") valStr = parseFloat(realLat).toFixed(1) + "°";
+
+            html += `
+                <div class="data-row star-row">
+                    <span class="data-label">${star.name}:</span>
+                    <span class="data-value">${valStr}</span>
+                </div>
+            `;
+        });
+
+        document.getElementById('liveDataBox').innerHTML = html;
+    }
+
+    function checkLocation() {
+        const gLat = parseFloat(document.getElementById('guessLat').value);
+        const gLon = parseFloat(document.getElementById('guessLon').value);
+        if (isNaN(gLat) || isNaN(gLon)) { alert("Lütfen koordinatları girin!"); return; }
+
+        const dist = Math.sqrt(Math.pow(realLat - gLat, 2) + Math.pow(realLon - gLon, 2)).toFixed(1);
+        const log = document.getElementById('missionLog');
+        const failBox = document.getElementById('failBox');
+
+        if (dist < 5) {
+            log.innerHTML = `BAŞARILI! Konum doğrulandı.`;
+            log.style.color = "#00ff00";
+            failBox.style.display = "none";
+            document.getElementById('successModal').style.display = "flex";
+        } else {
+            log.innerHTML = `HATA! Rota yanlış. <br>Toplam Sapma: ${dist}°`;
+            log.style.color = "var(--alert)";
+            failBox.style.display = "block";
+            failBox.innerHTML = `
+                <strong>⚠️ GERÇEK KONUM:</strong><br>
+                Enlem: <span class="highlight">${realLat}°</span><br>
+                Boylam: <span class="highlight">${realLon}°</span>
+            `;
+        }
+    }
+
+    window.onload = resetMission;
+</script>
+</body>
+</html>

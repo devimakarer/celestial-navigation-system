@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>hw2 - GÖK NAVİGASYON PANELİ</title>
+    <style>
+        :root { --orange: #ff8800; --bg: #0a0a0c; --panel: #16161a; --cyan: #00e5ff; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); color: #e0e0e0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid var(--orange); padding-bottom: 15px; width: 100%; max-width: 1450px; }
+        .container { display: flex; gap: 20px; max-width: 1450px; width: 100%; flex-wrap: nowrap; align-items: flex-start; }
+        .panel { background: var(--panel); padding: 20px; border-radius: 12px; border: 1px solid #333; flex: 1; min-width: 320px; box-shadow: 0 4px 20px rgba(0,0,0,0.6); }
+        .map-panel { flex: 1.2; text-align: center; }
+        canvas { background: radial-gradient(circle, #1a1a2e 0%, #000 100%); border-radius: 50%; border: 2px solid var(--orange); display: block; margin: 0 auto; }
+        label { display: block; margin-top: 10px; color: var(--orange); font-weight: bold; font-size: 0.85em; }
+        input { width: 100%; padding: 8px; margin: 5px 0 12px 0; background: #222; border: 1px solid #444; color: var(--cyan); border-radius: 4px; box-sizing: border-box; font-family: monospace; }
+        .info-box { font-size: 0.85em; color: #aaa; margin-top: 10px; border-left: 3px solid var(--orange); padding-left: 10px; background: rgba(255, 136, 0, 0.05); padding: 10px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.8em; margin-top: 15px; }
+        th, td { border-bottom: 1px solid #333; padding: 8px; text-align: left; }
+        th { color: var(--orange); }
+        #starCatalog { max-height: 550px; overflow-y: auto; padding-right: 5px; }
+        .star-info-card { background: #222; margin-bottom: 12px; padding: 15px; border-radius: 8px; border-left: 4px solid var(--cyan); font-size: 0.85em; line-height: 1.5; }
+        .star-info-card strong { color: var(--orange); font-size: 1.1em; display: block; margin-bottom: 5px; text-transform: uppercase; border-bottom: 1px solid #333; }
+        .live-badge { background: #ff3300; color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.7em; font-weight: bold; animation: blink 1.5s infinite; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1 style="margin:0; color: var(--orange); letter-spacing: 2px;">GÖK NAVİGASYON PANELİ</h1>
+    </div>
+    
+    <div class="container">
+        <div class="panel">
+            <h3><span class="live-badge">CANLI</span></h3>
+            <label>Gözlemci Enlemi (φ):</label>
+            <input type="number" id="lat" value="41.0082" step="0.0001" oninput="update()">
+            <label>Gözlemci Boylamı (λ):</label>
+            <input type="number" id="lon" value="28.9784" step="0.0001" oninput="update()">
+            
+            <div class="info-box">
+                <strong>Yerel Saat:</strong> <span id="timeDisplay" style="color: var(--cyan);">--:--:--</span>
+            </div>
+
+            <table>
+                <thead>
+                    <tr><th>Yıldız Adı</th><th>Azimut</th><th>Yükseklik</th></tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <div class="panel map-panel">
+            <h3 style="color: var(--orange); font-size: 0.9em; margin-bottom: 15px;">UFUK DÜZLEMİ PROJEKSİYONU</h3>
+            <div style="position: relative; display: inline-block;">
+                <canvas id="skyCanvas" width="450" height="450"></canvas>
+                <div style="position: absolute; top: 10px; left: 220px; color: #ff3300; font-weight: bold;">K</div>
+                <div style="position: absolute; bottom: 10px; left: 220px; font-weight: bold;">G</div>
+                <div style="position: absolute; top: 215px; right: 10px; font-weight: bold;">D</div>
+                <div style="position: absolute; top: 215px; left: 10px; font-weight: bold;">B</div>
+            </div>
+            <p style="font-size: 0.8em; color: var(--orange); margin-top: 10px;"><strong>Merkez (+):</strong> GÖZLEMCİ KONUMU</p>
+        </div>
+
+        <div class="panel">
+            <h3 style="color: var(--orange); font-size: 0.9em;">ASTRONOMİK KATALOG VE REHBER</h3>
+            <div id="starCatalog"></div>
+        </div>
+    </div>
+
+<script>
+    const stars = [
+        { 
+            name: "Sirius", ra: 101.28, dec: -16.71, color: "#ffffff", 
+            desc: "Canis Major takımyıldızının 'A' üyesidir. -1.46 kadir ile gökyüzünün en parlak yıldızıdır. Mühendislik navigasyonunda 'Kış Üçgeni'nin ana nirengi noktasıdır. Yaydığı yoğun beyaz ışık, atmosferik kırılma nedeniyle ufka yakınken renkli yanıp sönmeler yapabilir." 
+        },
+        { 
+            name: "Vega", ra: 279.23, dec: 38.78, color: "#aabeff", 
+            desc: "Lyra (Çalgı) takımyıldızındadır. Astronomide 'Sıfırıncı Kadir' referansı olarak kabul edilir; yani tüm yıldızların parlaklığı Vega ile kıyaslanır. Eksen eğikliği değişimi nedeniyle yaklaşık 12.000 yıl sonra Kutup Yıldızı olma görevini Polaris'ten devralacaktır." 
+        },
+        { 
+            name: "Polaris", ra: 37.95, dec: 89.26, color: "#ffffdd", 
+            desc: "Küçük Ayı'nın kuyruk ucundadır. Gök kutbuna en yakın yıldızdır. Yer yüzündeki bir gözlemci için Polaris'in ufuktan yüksekliği (Altitude), doğrudan gözlemcinin bulunduğu enlemi verir. Geomatik mühendisleri için kuzey yönünü bulmada %99.9 hassasiyet sağlar." 
+        },
+        { 
+            name: "Arcturus", ra: 213.91, dec: 19.18, color: "#ffccaa", 
+            desc: "Çoban takımyıldızının kalbidir. Gökyüzündeki dördüncü en parlak yıldızdır. Turuncu dev evresindedir. Büyük Ayı'nın sapını takip ederek (yay çizerek) bu yıldıza ulaşılabilir. Navigasyonda yüksek hızı (Proper Motion) nedeniyle tarih boyunca konumu en çok takip edilen objelerden biridir." 
+        },
+        { 
+            name: "Rigel", ra: 78.63, dec: -8.20, color: "#88ccff", 
+            desc: "Orion'un (Avcı) sol ayağını temsil eden mavi bir süper devdir. Güneş'ten 40.000 kat daha fazla ışık yayar. Ekvatoral bölgede seyreden gemiler için en kritik kılavuz yıldızlardan biridir, çünkü neredeyse tam gök ekvatoru üzerinde yer alarak her iki yarım küreden de net görülür." 
+        },
+        { 
+            name: "Betelgeuse", ra: 88.79, dec: 7.41, color: "#ff7744", 
+            desc: "Orion'un sağ omzunda parlayan devasa kırmızı bir süper devdir. Güneş sistemimizin merkezinde olsaydı, Jüpiter'in yörüngesini içine alacak kadar büyüktür. Yaşamının son aşamasında olduğu için parlaklığı düzensiz şekilde değişir ve her an bir süpernova patlaması riski taşır." 
+        }
+    ];
+
+    function update() {
+        const lat = parseFloat(document.getElementById('lat').value) || 0;
+        const lon = parseFloat(document.getElementById('lon').value) || 0;
+        const now = new Date();
+        document.getElementById('timeDisplay').innerText = now.toLocaleTimeString();
+
+        const canvas = document.getElementById('skyCanvas');
+        const ctx = canvas.getContext('2d');
+        const r = canvas.width / 2;
+        
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawSkyGrid(ctx, r);
+        
+        const hoursUTC = now.getUTCHours() + now.getUTCMinutes()/60 + now.getUTCSeconds()/3600;
+        const lst = (hoursUTC * 15 + lon) % 360;
+
+        let tableHtml = "";
+        let catalogHtml = "";
+
+        stars.forEach(star => {
+            const phi = lat * Math.PI / 180;
+            const delta = star.dec * Math.PI / 180;
+            let ha = (lst - star.ra);
+            if (ha < 0) ha += 360;
+            const H = ha * Math.PI / 180;
+
+            const sinh = Math.sin(phi) * Math.sin(delta) + Math.cos(phi) * Math.cos(delta) * Math.cos(H);
+            const h = Math.asin(sinh);
+            const hDeg = h * 180 / Math.PI;
+
+            const cosA = (Math.sin(delta) - Math.sin(phi) * sinh) / (Math.cos(phi) * Math.cos(h));
+            let A = Math.acos(Math.min(1, Math.max(-1, cosA))) * 180 / Math.PI;
+            if (Math.sin(H) > 0) A = 360 - A;
+
+            if (hDeg > 0) {
+                tableHtml += `<tr><td><strong>${star.name}</strong></td><td>${A.toFixed(1)}°</td><td>${hDeg.toFixed(1)}°</td></tr>`;
+                catalogHtml += `<div class="star-info-card"><strong>${star.name}</strong>${star.desc}</div>`;
+                drawStarOnMap(ctx, A, hDeg, r, star);
+            }
+        });
+        document.getElementById('tableBody').innerHTML = tableHtml;
+        document.getElementById('starCatalog').innerHTML = catalogHtml;
+    }
+
+    function drawSkyGrid(ctx, r) {
+        ctx.strokeStyle = "#333";
+        ctx.lineWidth = 1;
+        for(let i=1; i<=3; i++) {
+            ctx.beginPath();
+            ctx.arc(r, r, (r/3)*i - 5, 0, Math.PI*2);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = "#ff8800";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(r-10, r); ctx.lineTo(r+10, r);
+        ctx.moveTo(r, r-10); ctx.lineTo(r, r+10);
+        ctx.stroke();
+    }
+
+    function drawStarOnMap(ctx, az, alt, r, star) {
+        const dist = ((90 - alt) / 90) * (r - 10);
+        const angle = (az - 90) * Math.PI / 180;
+        const x = r + dist * Math.cos(angle);
+        const y = r + dist * Math.sin(angle);
+
+        ctx.fillStyle = star.color;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = star.color;
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI*2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#fff";
+        ctx.font = "10px Arial";
+        ctx.fillText(star.name, x + 8, y + 4);
+    }
+
+    setInterval(update, 1000);
+    window.onload = update;
+</script>
+</body>
+</html>
